@@ -272,6 +272,57 @@ Normative behavior (all authors agree on this core):
   structural rule is the fix.)
 - Tools declared read-only or idempotent MAY be replayed per the retry directive.
 
+#### Intermediary observations (non-normative)
+
+An intermediary's forwarding observation describes one local boundary and
+one inbound attempt, including any outbound copies it creates. It does not
+establish the underlying operation's outcome and does not change the replay
+gate above. This guidance defines no additional payload field or wire value.
+
+State whether an observation applies at a point in time or is final for the
+attempt. A final non-forwarding classification requires both that no copy
+crossed the declared boundary and that no pending local work can later
+dispatch one. Queue expiry alone does not establish this if a callback can
+still run.
+
+A conservative boundary is handoff to the transport writer. Crossing it
+records handoff, not receipt or execution by the next hop. A later write
+error, timeout, connection loss, process exit or cancellation does not
+establish that execution failed, stopped or was rolled back.
+
+Do not classify the whole attempt as unforwarded if any copy crossed the
+boundary, including a retried or hedged copy. If the intermediary cannot
+establish what crossed or whether later dispatch remains possible, retain
+that uncertainty. A statement about this attempt also says nothing about an
+earlier ambiguous attempt or another actor's forwarding.
+
+Distinguish locally generated errors from errors received upstream.
+Matching numeric codes, free text or an upstream field claiming gateway
+origin do not establish a local observation. Authentication identifies the
+source of a statement; it does not expand that statement into proof of
+end-to-end non-execution.
+
+In particular, a received non-forwarding statement is not, by itself,
+permission for automatic replay. The replay gate in 4.3 still applies.
+Preserve the upstream `correlationId` as required by 4.1, and keep any local
+diagnostic identifiers separate. Avoid exposing internal topology,
+credentials or tenant data to explain a boundary.
+
+| Observation | What it does not establish |
+|---|---|
+| Final local rejection before any copy can be dispatched | No earlier attempt executed, or replay is authorized |
+| Queue expiry while a dispatch callback may still run | A final non-forwarding classification |
+| Transport handoff followed by failure or process exit | Receipt, rollback, or absence of an external effect |
+| One copy sent and a later copy rejected | That the aggregate attempt was unforwarded |
+| Gateway A forwarded to B; B reports no forwarding at B | End-to-end non-execution or a cleared earlier attempt |
+| Observation absent, unsupported or not attributable | That the attempt was not forwarded |
+
+Logical-operation identity, retry retention and authorization during
+recovery remain the separate work discussed in
+[#3394](https://github.com/modelcontextprotocol/modelcontextprotocol/issues/3394).
+The expiry and retention cases there are not new guarantees supplied by a
+per-attempt forwarding observation.
+
 ### 4.4 Caller-supplied identifiers ("the description is the interface")
 
 A field reading of eight agent-payment toolkits ([aurumflux20 in #2930][csi]) found a
